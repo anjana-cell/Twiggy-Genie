@@ -906,8 +906,11 @@ def track_order(order_id: str) -> dict:
 # --------------------------------------------------
 
 @mcp.tool()
-def cancel_order(order_id: str) -> dict:
-    """Cancel an order belonging to the authenticated user."""
+def cancel_order(
+    order_id: str | None = None,
+    latest: bool = False,
+) -> dict:
+    """Cancel a placed order by ID, or the latest eligible order when requested."""
 
     access_token = get_access_token()
 
@@ -924,15 +927,33 @@ def cancel_order(order_id: str) -> dict:
         if not user:
             raise ValueError("Authenticated user not found")
 
-        order = (
-            db.query(Order)
-            .filter(
-                Order.id == order_id,
-                Order.user_id == user.id
+        if latest:
+            order = (
+                db.query(Order)
+                .filter(
+                    Order.user_id == user.id,
+                    Order.status == "placed",
+                )
+                .order_by(Order.created_at.desc(), Order.id.desc())
+                .with_for_update()
+                .first()
             )
-            .with_for_update()
-            .first()
-        )
+            if not order:
+                raise ValueError("No placed order is eligible for cancellation")
+        elif order_id:
+            order = (
+                db.query(Order)
+                .filter(
+                    Order.id == order_id,
+                    Order.user_id == user.id
+                )
+                .with_for_update()
+                .first()
+            )
+        else:
+            raise ValueError(
+                "Provide an order ID or request cancellation of your latest order"
+            )
 
         if not order:
             raise ValueError("Order not found")
