@@ -12,6 +12,8 @@ from app.models import (
     Dish,
     Cart,
     CartItem,
+    Order,
+    OrderItem,
     OrderConfirmation
 )
 from app.routes.auth import get_current_user
