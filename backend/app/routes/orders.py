@@ -335,3 +335,75 @@ def place_order(
         "total_amount": new_order.total_amount,
         "items": order_items
     }
+@router.get("/{order_id}")
+def track_order(
+    order_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.user_id == current_user.id
+        )
+        .first()
+    )
+
+    if not order:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found"
+        )
+
+    items = []
+
+    for item in order.items:
+        items.append({
+            "dish_id": item.dish_id,
+            "dish_name": item.dish_name,
+            "quantity": item.quantity,
+            "unit_price": item.unit_price
+        })
+
+    return {
+        "order_id": order.id,
+        "status": order.status,
+        "total_amount": order.total_amount,
+        "items": items,
+        "created_at": order.created_at
+    }
+@router.post("/{order_id}/cancel")
+def cancel_order(
+    order_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.user_id == current_user.id
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    if order.status != "placed":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Order cannot be cancelled because its status is '{order.status}'"
+        )
+
+    order.status = "cancelled"
+    db.commit()
+    db.refresh(order)
+
+    return {
+        "message": "Order cancelled successfully",
+        "order_id": order.id,
+        "status": order.status
+    }
