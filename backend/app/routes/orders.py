@@ -5,14 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
+
 from app.models import (
+    User,
+    Restaurant,
+    Dish,
     Cart,
     CartItem,
-    Dish,
-    Order,
-    OrderItem,
-    OrderConfirmation,
-    User
+    OrderConfirmation
 )
 from app.routes.auth import get_current_user
 
