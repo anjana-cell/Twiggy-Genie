@@ -257,10 +257,10 @@ authenticated user. Latest-order cancellation filters to that user's
   MCP URL.
 - **Static dataset:** restaurant and dish records are seeded from checked-in
   JSON; there is no live restaurant provider integration.
-- **Database configuration:** hosted PostgreSQL `DATABASE_URL` values take
-  precedence and are normalized to `postgresql+psycopg`; local `DB_*` settings
-  remain available as a fallback. URL query options such as TLS settings are
-  retained.
+- **Database configuration:** hosted PostgreSQL `DATABASE_URL` values are
+  normalized to `postgresql+psycopg` and required on Render; local `DB_*`
+  settings remain available for development. URL query options such as TLS
+  settings are retained.
 
 ## Known limitations and deployment caveats
 

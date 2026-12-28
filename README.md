@@ -270,12 +270,12 @@ The development proxy targets `VITE_API_BASE_URL` or defaults to
 
 | Variable | Required? | Consumer / behavior |
 |---|---|---|
-| `DATABASE_URL` | Production recommended; optional locally | PostgreSQL connection URL. Takes precedence over `DB_*`; normalized to the `postgresql+psycopg` driver. Provider query options such as `sslmode=require` are preserved. |
-| `DB_USER` | Required if `DATABASE_URL` is unset | Local PostgreSQL user |
-| `DB_PASSWORD` | Required if `DATABASE_URL` is unset | Local PostgreSQL password |
-| `DB_HOST` | Required if `DATABASE_URL` is unset | Local PostgreSQL host |
+| `DATABASE_URL` | Required on Render; optional locally | PostgreSQL connection URL. Takes precedence over `DB_*`; normalized to the `postgresql+psycopg` driver. Provider query options such as `sslmode=require` are preserved. |
+| `DB_USER` | Required locally if `DATABASE_URL` is unset | Local PostgreSQL user |
+| `DB_PASSWORD` | Required locally if `DATABASE_URL` is unset | Local PostgreSQL password |
+| `DB_HOST` | Required locally if `DATABASE_URL` is unset | Local PostgreSQL host |
 | `DB_PORT` | No | Local PostgreSQL port; defaults to `5432` |
-| `DB_NAME` | Required if `DATABASE_URL` is unset | Local PostgreSQL database name |
+| `DB_NAME` | Required locally if `DATABASE_URL` is unset | Local PostgreSQL database name |
 | `JWT_SECRET_KEY` | Yes | JWT signing and verification |
 | `JWT_ALGORITHM` | No | Defaults to `HS256` |
 | `JWT_EXPIRY_MINUTES` | No | Defaults to `60` |
@@ -290,8 +290,8 @@ The development proxy targets `VITE_API_BASE_URL` or defaults to
 
 Configuration notes:
 
-- `DATABASE_URL` takes precedence when non-empty. Local component settings
-  remain supported as a fallback.
+- `DATABASE_URL` takes precedence when non-empty and is required on Render.
+  Local component settings remain supported only for local development.
 - The Vite proxy is for development. Production builds call
   `VITE_API_BASE_URL` directly.
 - Backend CORS allows only the exact `FRONTEND_ORIGIN` value; wildcard origins
@@ -394,8 +394,9 @@ For a Render backend, Neon database, and Vercel frontend deployment:
 
 1. Create a Neon PostgreSQL database and set its provider-supplied connection
    URL as Render's `DATABASE_URL`. Keep any provider query options such as
-   `sslmode=require`. Alternatively, the backend still accepts the five `DB_*`
-   connection components.
+   `sslmode=require`. The backend rejects a Render deployment without
+   `DATABASE_URL`; the five `DB_*` connection components are for local
+   development only.
 2. Install backend packages with `pip install -r requirements.txt`.
 3. Before serving traffic, initialize the schema and dataset against the
    configured database:

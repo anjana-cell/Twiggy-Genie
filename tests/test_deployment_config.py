@@ -1,0 +1,168 @@
+import unittest
+
+from fastapi.testclient import TestClient
+
+from app.database import _database_url_from_env
+from app.main import FRONTEND_ORIGIN, app, _validated_frontend_origin
+from app.mcp_server import _mcp_auth_urls
+
+
+class DatabaseUrlConfigurationTests(unittest.TestCase):
+    def test_normalizes_hosted_postgresql_url_and_preserves_options(self):
+        url = _database_url_from_env(
+            {
+                "DATABASE_URL": (
+                    "postgresql://food%40user:p%3Ass@db.example:5432/twiggy"
+                    "?sslmode=require"
+                )
+            }
+        )
+
+        self.assertEqual(url.drivername, "postgresql+psycopg")
+        self.assertEqual(url.username, "food@user")
+        self.assertEqual(url.password, "p:ss")
+        self.assertEqual(url.host, "db.example")
+        self.assertEqual(url.database, "twiggy")
+        self.assertEqual(url.query, {"sslmode": "require"})
+
+    def test_normalizes_legacy_postgres_scheme(self):
+        url = _database_url_from_env(
+            {"DATABASE_URL": "postgres://user:pass@db.example/twiggy"}
+        )
+
+        self.assertEqual(url.drivername, "postgresql+psycopg")
+
+    def test_requires_hosted_database_url_to_include_host_and_database(self):
+        for configured_url in (
+            "postgresql:///twiggy",
+            "postgresql://user:pass@db.example",
+        ):
+            with self.subTest(database_url=configured_url):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "DATABASE_URL must include a PostgreSQL host and database",
+                ):
+                    _database_url_from_env({"DATABASE_URL": configured_url})
+
+    def test_preserves_local_db_component_configuration(self):
+        url = _database_url_from_env(
+            {
+                "DB_USER": "local-user",
+                "DB_PASSWORD": "local-pass",
+                "DB_HOST": "localhost",
+                "DB_NAME": "twiggy",
+            }
+        )
+
+        self.assertEqual(url.drivername, "postgresql+psycopg")
+        self.assertEqual(url.port, 5432)
+        self.assertEqual(url.username, "local-user")
+        self.assertEqual(url.host, "localhost")
+
+    def test_requires_database_url_on_render_instead_of_using_local_fields(self):
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "DATABASE_URL is required in the Render environment",
+        ):
+            _database_url_from_env(
+                {
+                    "RENDER": "true",
+                    "DB_USER": "local-user",
+                    "DB_PASSWORD": "local-pass",
+                    "DB_HOST": "localhost",
+                    "DB_NAME": "twiggy",
+                }
+            )
+
+    def test_rejects_non_postgresql_database_urls(self):
+        with self.assertRaisesRegex(RuntimeError, "must use PostgreSQL"):
+            _database_url_from_env({"DATABASE_URL": "mysql://db.example/twiggy"})
+
+    def test_rejects_malformed_database_urls_without_echoing_them(self):
+        for invalid_url in ("://no-scheme", "postgresql://host:bad/twiggy"):
+            with self.subTest(database_url=invalid_url):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "DATABASE_URL must be a valid PostgreSQL connection URL",
+                ):
+                    _database_url_from_env({"DATABASE_URL": invalid_url})
+
+    def test_requires_database_url_or_complete_local_fields(self):
+        with self.assertRaisesRegex(RuntimeError, "DB_USER"):
+            _database_url_from_env({})
+
+
+class DeploymentEndpointConfigurationTests(unittest.TestCase):
+    def test_frontend_origin_is_normalized_and_rejects_wildcards_or_paths(self):
+        self.assertEqual(
+            _validated_frontend_origin("https://twiggy.example/"),
+            "https://twiggy.example",
+        )
+        for invalid_origin in (
+            "*",
+            "https://twiggy.example/app",
+            "https://twiggy.example:bad",
+            "file:///tmp",
+        ):
+            with self.subTest(origin=invalid_origin):
+                with self.assertRaises(RuntimeError):
+                    _validated_frontend_origin(invalid_origin)
+
+    def test_cors_preflight_allows_only_the_configured_origin(self):
+        client = TestClient(app)
+        allowed = client.options(
+            "/api/eval/token",
+            headers={
+                "Origin": FRONTEND_ORIGIN,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization,content-type",
+            },
+        )
+        denied = client.options(
+            "/api/eval/token",
+            headers={
+                "Origin": "https://unconfigured.example",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(
+            allowed.headers["access-control-allow-origin"],
+            FRONTEND_ORIGIN,
+        )
+        self.assertEqual(denied.status_code, 400)
+        self.assertNotIn("access-control-allow-origin", denied.headers)
+
+    def test_mcp_auth_urls_follow_the_configured_server_url(self):
+        issuer_url, resource_url = _mcp_auth_urls(
+            "https://twiggy-api.onrender.com/mcp"
+        )
+
+        self.assertEqual(issuer_url, "https://twiggy-api.onrender.com")
+        self.assertEqual(resource_url, "https://twiggy-api.onrender.com/mcp")
+
+    def test_mcp_auth_url_overrides_are_supported_and_validated(self):
+        issuer_url, resource_url = _mcp_auth_urls(
+            "https://twiggy-api.onrender.com/mcp",
+            "https://auth.example/issuer",
+            "https://api.example/mcp",
+        )
+
+        self.assertEqual(issuer_url, "https://auth.example/issuer")
+        self.assertEqual(resource_url, "https://api.example/mcp")
+        with self.assertRaisesRegex(RuntimeError, "MCP_SERVER_URL"):
+            _mcp_auth_urls("https://user:secret@api.example/mcp")
+        with self.assertRaisesRegex(RuntimeError, "MCP_ISSUER_URL"):
+            _mcp_auth_urls(
+                "https://api.example/mcp",
+                "not-an-absolute-url",
+            )
+        with self.assertRaisesRegex(RuntimeError, "MCP_SERVER_URL"):
+            _mcp_auth_urls("https://[malformed")
+        with self.assertRaisesRegex(RuntimeError, "MCP_SERVER_URL"):
+            _mcp_auth_urls("https://api.example:bad/mcp")
+
+
+if __name__ == "__main__":
+    unittest.main()
