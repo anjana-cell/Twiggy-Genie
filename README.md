@@ -284,7 +284,7 @@ The development proxy targets `VITE_API_BASE_URL` or defaults to
 | `MCP_SERVER_URL` | No locally; configure in deployment | MCP client target; defaults to `http://127.0.0.1:8000/mcp` |
 | `MCP_ISSUER_URL` | Optional | Overrides MCP auth metadata issuer; defaults to the origin of `MCP_SERVER_URL` |
 | `MCP_RESOURCE_SERVER_URL` | Optional | Overrides MCP auth metadata resource; defaults to `MCP_SERVER_URL` |
-| `FRONTEND_ORIGIN` | No | Exact browser origin allowed by backend CORS; defaults to `http://localhost:5173` |
+| `FRONTEND_ORIGIN` | Required on Render; optional locally | Exact Vercel frontend origin allowed by backend CORS; defaults to `http://localhost:5173` |
 | `VITE_API_BASE_URL` | Set for production frontend build | API origin embedded in the frontend bundle; fallback is `http://localhost:8000` |
 | `PORT` | Platform-provided in deployment | Read by the Uvicorn start command, not directly by the app |
 

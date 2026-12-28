@@ -125,14 +125,36 @@ class DeploymentEndpointConfigurationTests(unittest.TestCase):
                 "Access-Control-Request-Method": "POST",
             },
         )
+        disallowed_method = client.options(
+            "/api/eval/token",
+            headers={
+                "Origin": FRONTEND_ORIGIN,
+                "Access-Control-Request-Method": "PUT",
+            },
+        )
 
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(
             allowed.headers["access-control-allow-origin"],
             FRONTEND_ORIGIN,
         )
+        self.assertEqual(
+            set(allowed.headers["access-control-allow-methods"].split(", ")),
+            {"DELETE", "GET", "POST"},
+        )
+        self.assertTrue(
+            {"authorization", "content-type"}.issubset(
+                {
+                    header.strip().lower()
+                    for header in allowed.headers[
+                        "access-control-allow-headers"
+                    ].split(",")
+                }
+            )
+        )
         self.assertEqual(denied.status_code, 400)
         self.assertNotIn("access-control-allow-origin", denied.headers)
+        self.assertEqual(disallowed_method.status_code, 400)
 
     def test_mcp_auth_urls_follow_the_configured_server_url(self):
         issuer_url, resource_url = _mcp_auth_urls(
