@@ -2,6 +2,7 @@
 import os
 import json
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit, urlunsplit
 
 import jwt
 from dotenv import load_dotenv
@@ -28,6 +29,47 @@ load_dotenv()
 
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+MCP_SERVER_URL = os.getenv(
+    "MCP_SERVER_URL",
+    "http://localhost:8000/mcp",
+)
+
+
+def _validate_http_url(name: str, value: str):
+    try:
+        parsed = urlsplit(value)
+        _ = parsed.port
+    except ValueError:
+        raise RuntimeError(f"{name} must be an absolute HTTP(S) URL") from None
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.netloc
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        raise RuntimeError(f"{name} must be an absolute HTTP(S) URL")
+    return parsed
+
+
+def _mcp_auth_urls(server_url: str) -> tuple[str, str]:
+    parsed_server_url = _validate_http_url("MCP_SERVER_URL", server_url)
+    issuer_url = urlunsplit(
+        (
+            parsed_server_url.scheme,
+            parsed_server_url.netloc,
+            "",
+            "",
+            "",
+        )
+    )
+    resource_server_url = server_url
+    _validate_http_url("MCP_ISSUER_URL", issuer_url)
+    _validate_http_url("MCP_RESOURCE_SERVER_URL", resource_server_url)
+    return issuer_url, resource_server_url
+
+
+MCP_ISSUER_URL, MCP_RESOURCE_SERVER_URL = _mcp_auth_urls(MCP_SERVER_URL)
 
 
 # --------------------------------------------------
@@ -102,8 +144,8 @@ mcp = MCPServer(
     description="AI-powered food ordering through MCP",
     token_verifier=TwiggyTokenVerifier(),
     auth=AuthSettings(
-        issuer_url="http://localhost:8000",
-        resource_server_url="http://localhost:8000/mcp",
+        issuer_url=MCP_ISSUER_URL,
+        resource_server_url=MCP_RESOURCE_SERVER_URL,
         validate_token_resource=False
     )
 )

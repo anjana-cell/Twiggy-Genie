@@ -33,7 +33,7 @@ flowchart LR
 
 The MCP server is mounted by the FastAPI application. The chat client reaches
 it through `MCP_SERVER_URL`; its local default is
-`http://127.0.0.1:8000/mcp`. See
+`http://localhost:8000/mcp`. See
 [`backend/app/main.py`](./backend/app/main.py),
 [`backend/app/routes/chat.py`](./backend/app/routes/chat.py), and
 [`backend/app/mcp_server.py`](./backend/app/mcp_server.py).
@@ -270,8 +270,9 @@ authenticated user. Latest-order cancellation filters to that user's
   the platform-provided port.
 - CORS allows one exact `FRONTEND_ORIGIN`, defaulting to the local Vite origin;
   wildcard origins and path-bearing origins are rejected.
-- MCP auth issuer and resource metadata derive from `MCP_SERVER_URL`, with
-  optional environment overrides.
+- MCP auth issuer and resource metadata derive from `MCP_SERVER_URL`; Render
+  must configure it as
+  `https://twiggy-genie-lyws.onrender.com/mcp`.
 - Root `VITE_API_BASE_URL` values are build-time frontend configuration; Vite
   reads its own frontend environment. The production fallback is
   `http://localhost:8000`, which must not be relied on for a hosted frontend.

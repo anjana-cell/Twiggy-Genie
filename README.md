@@ -281,9 +281,7 @@ The development proxy targets `VITE_API_BASE_URL` or defaults to
 | `JWT_EXPIRY_MINUTES` | No | Defaults to `60` |
 | `GEMINI_API_KEY` | Required for chat | Gemini API key |
 | `GEMINI_MODEL` | Required for chat | Model name passed to `google-genai` |
-| `MCP_SERVER_URL` | No locally; configure in deployment | MCP client target; defaults to `http://127.0.0.1:8000/mcp` |
-| `MCP_ISSUER_URL` | Optional | Overrides MCP auth metadata issuer; defaults to the origin of `MCP_SERVER_URL` |
-| `MCP_RESOURCE_SERVER_URL` | Optional | Overrides MCP auth metadata resource; defaults to `MCP_SERVER_URL` |
+| `MCP_SERVER_URL` | No locally; required on Render | MCP endpoint; defaults to `http://localhost:8000/mcp` locally. Set to `https://twiggy-genie-lyws.onrender.com/mcp` on Render. |
 | `FRONTEND_ORIGIN` | Required on Render; optional locally | Exact Vercel frontend origin allowed by backend CORS; defaults to `http://localhost:5173` |
 | `VITE_API_BASE_URL` | Set for production frontend build | API origin embedded in the frontend bundle; fallback is `http://localhost:8000` |
 | `PORT` | Platform-provided in deployment | Read by the Uvicorn start command, not directly by the app |
@@ -297,8 +295,9 @@ Configuration notes:
 - Backend CORS allows only the exact `FRONTEND_ORIGIN` value; wildcard origins
   and origins containing paths are rejected. Set the Vercel site origin in the
   Render backend environment.
-- MCP auth issuer and resource metadata derive from `MCP_SERVER_URL`, with
-  optional explicit overrides. Do not include credentials in these URLs.
+- MCP auth issuer and resource metadata derive from `MCP_SERVER_URL`: issuer is
+  the server origin and resource is the complete MCP endpoint. Do not include
+  credentials in this URL.
 - MCP Streamable HTTP DNS-rebinding protection remains enabled. Its host
   allowlist includes the hostname from `MCP_SERVER_URL` and loopback hosts for
   local development; its browser-origin allowlist includes `FRONTEND_ORIGIN`
@@ -413,10 +412,9 @@ For a Render backend, Neon database, and Vercel frontend deployment:
    The seed command now exits unsuccessfully if seeding fails.
 4. Configure Render environment variables for `JWT_SECRET_KEY`,
    `GEMINI_API_KEY`, `GEMINI_MODEL`, and `MCP_SERVER_URL`. Set
-   `MCP_SERVER_URL` to the public backend URL ending in `/mcp`; MCP issuer and
-   resource metadata derive from it unless their optional override variables
-   are set. Set `FRONTEND_ORIGIN` to the exact deployed Vercel origin, with no
-   path or trailing slash.
+   `MCP_SERVER_URL=https://twiggy-genie-lyws.onrender.com/mcp`; the MCP issuer
+   and resource metadata derive from it. Set `FRONTEND_ORIGIN` to the exact
+   deployed Vercel origin, with no path or trailing slash.
 5. Use a start command that binds all interfaces and the platform port:
 
    ```sh

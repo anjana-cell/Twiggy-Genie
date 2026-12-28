@@ -8,11 +8,17 @@ from fastapi.testclient import TestClient
 from app.database import _database_url_from_env
 from app.main import (
     FRONTEND_ORIGIN,
+    MCP_SERVER_URL as MAIN_MCP_SERVER_URL,
     app,
     _mcp_transport_security_settings,
     _validated_frontend_origin,
 )
-from app.mcp_server import _mcp_auth_urls
+from app.mcp_server import (
+    MCP_ISSUER_URL,
+    MCP_RESOURCE_SERVER_URL,
+    MCP_SERVER_URL,
+    _mcp_auth_urls,
+)
 
 
 class DatabaseUrlConfigurationTests(unittest.TestCase):
@@ -210,30 +216,32 @@ class DeploymentEndpointConfigurationTests(unittest.TestCase):
             403,
         )
 
-    def test_mcp_auth_urls_follow_the_configured_server_url(self):
-        issuer_url, resource_url = _mcp_auth_urls(
-            "https://twiggy-api.onrender.com/mcp"
+    def test_main_imports_configured_mcp_url_and_derived_auth_urls(self):
+        self.assertEqual(MAIN_MCP_SERVER_URL, MCP_SERVER_URL)
+        self.assertEqual(
+            (MCP_ISSUER_URL, MCP_RESOURCE_SERVER_URL),
+            _mcp_auth_urls(MCP_SERVER_URL),
         )
 
-        self.assertEqual(issuer_url, "https://twiggy-api.onrender.com")
-        self.assertEqual(resource_url, "https://twiggy-api.onrender.com/mcp")
+    def test_mcp_auth_urls_derive_from_local_and_render_endpoints(self):
+        for server_url, expected in (
+            (
+                "http://localhost:8000/mcp",
+                ("http://localhost:8000", "http://localhost:8000/mcp"),
+            ),
+            (
+                "https://twiggy-genie-lyws.onrender.com/mcp",
+                (
+                    "https://twiggy-genie-lyws.onrender.com",
+                    "https://twiggy-genie-lyws.onrender.com/mcp",
+                ),
+            ),
+        ):
+            with self.subTest(server_url=server_url):
+                self.assertEqual(_mcp_auth_urls(server_url), expected)
 
-    def test_mcp_auth_url_overrides_are_supported_and_validated(self):
-        issuer_url, resource_url = _mcp_auth_urls(
-            "https://twiggy-api.onrender.com/mcp",
-            "https://auth.example/issuer",
-            "https://api.example/mcp",
-        )
-
-        self.assertEqual(issuer_url, "https://auth.example/issuer")
-        self.assertEqual(resource_url, "https://api.example/mcp")
         with self.assertRaisesRegex(RuntimeError, "MCP_SERVER_URL"):
             _mcp_auth_urls("https://user:secret@api.example/mcp")
-        with self.assertRaisesRegex(RuntimeError, "MCP_ISSUER_URL"):
-            _mcp_auth_urls(
-                "https://api.example/mcp",
-                "not-an-absolute-url",
-            )
         with self.assertRaisesRegex(RuntimeError, "MCP_SERVER_URL"):
             _mcp_auth_urls("https://[malformed")
         with self.assertRaisesRegex(RuntimeError, "MCP_SERVER_URL"):
