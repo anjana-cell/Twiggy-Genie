@@ -299,6 +299,10 @@ Configuration notes:
   Render backend environment.
 - MCP auth issuer and resource metadata derive from `MCP_SERVER_URL`, with
   optional explicit overrides. Do not include credentials in these URLs.
+- MCP Streamable HTTP DNS-rebinding protection remains enabled. Its host
+  allowlist includes the hostname from `MCP_SERVER_URL` and loopback hosts for
+  local development; its browser-origin allowlist includes `FRONTEND_ORIGIN`
+  and local development origins.
 
 ## Generate a test session token
 

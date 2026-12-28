@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -14,7 +15,7 @@ from app.routes.auth import router as auth_router
 from app.routes.cart import router as cart_router
 from app.routes.orders import router as orders_router
 from app.routes.chat import router as chat_router
-from app.mcp_server import mcp
+from app.mcp_server import MCP_SERVER_URL, mcp
 
 
 def _validated_frontend_origin(origin: str) -> str:
@@ -46,6 +47,39 @@ def _validated_frontend_origin(origin: str) -> str:
 FRONTEND_ORIGIN = _validated_frontend_origin(
     os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 )
+
+
+def _mcp_transport_security_settings(
+    server_url: str,
+    frontend_origin: str,
+) -> TransportSecuritySettings:
+    hostname = urlsplit(server_url).hostname
+    if not hostname:
+        raise RuntimeError("MCP_SERVER_URL must include a hostname")
+
+    host_pattern = f"[{hostname}]" if ":" in hostname else hostname
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "127.0.0.1",
+            "127.0.0.1:*",
+            "localhost",
+            "localhost:*",
+            "[::1]",
+            "[::1]:*",
+            host_pattern,
+            f"{host_pattern}:*",
+        ],
+        allowed_origins=[
+            "http://127.0.0.1",
+            "http://127.0.0.1:*",
+            "http://localhost",
+            "http://localhost:*",
+            "http://[::1]",
+            "http://[::1]:*",
+            frontend_origin,
+        ],
+    )
 
 
 @asynccontextmanager
@@ -108,4 +142,12 @@ def health_check(db: Session = Depends(get_db)):
 
 
 # Mount MCP server
-app.mount("/", mcp.streamable_http_app())
+app.mount(
+    "/",
+    mcp.streamable_http_app(
+        transport_security=_mcp_transport_security_settings(
+            MCP_SERVER_URL,
+            FRONTEND_ORIGIN,
+        )
+    ),
+)

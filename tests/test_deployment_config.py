@@ -1,9 +1,17 @@
+import asyncio
 import unittest
 
+from mcp.server.transport_security import TransportSecurityMiddleware
+from starlette.requests import Request
 from fastapi.testclient import TestClient
 
 from app.database import _database_url_from_env
-from app.main import FRONTEND_ORIGIN, app, _validated_frontend_origin
+from app.main import (
+    FRONTEND_ORIGIN,
+    app,
+    _mcp_transport_security_settings,
+    _validated_frontend_origin,
+)
 from app.mcp_server import _mcp_auth_urls
 
 
@@ -155,6 +163,52 @@ class DeploymentEndpointConfigurationTests(unittest.TestCase):
         self.assertEqual(denied.status_code, 400)
         self.assertNotIn("access-control-allow-origin", denied.headers)
         self.assertEqual(disallowed_method.status_code, 400)
+
+    def test_mcp_transport_allows_render_host_and_configured_origin_only(self):
+        frontend_origin = "https://twiggy-genie.vercel.app"
+        settings = _mcp_transport_security_settings(
+            "https://twiggy-genie-lyws.onrender.com/mcp",
+            frontend_origin,
+        )
+        middleware = TransportSecurityMiddleware(settings)
+
+        def validate_request(host, origin):
+            scope = {
+                "type": "http",
+                "method": "POST",
+                "scheme": "https",
+                "path": "/mcp",
+                "headers": [
+                    (b"host", host.encode()),
+                    (b"origin", origin.encode()),
+                    (b"content-type", b"application/json"),
+                ],
+            }
+            return asyncio.run(
+                middleware.validate_request(Request(scope), is_post=True)
+            )
+
+        self.assertTrue(settings.enable_dns_rebinding_protection)
+        self.assertIsNone(
+            validate_request(
+                "twiggy-genie-lyws.onrender.com",
+                frontend_origin,
+            )
+        )
+        self.assertIsNone(
+            validate_request("localhost:8000", "http://localhost:5173")
+        )
+        self.assertEqual(
+            validate_request("attacker.example", frontend_origin).status_code,
+            421,
+        )
+        self.assertEqual(
+            validate_request(
+                "twiggy-genie-lyws.onrender.com",
+                "https://unconfigured.example",
+            ).status_code,
+            403,
+        )
 
     def test_mcp_auth_urls_follow_the_configured_server_url(self):
         issuer_url, resource_url = _mcp_auth_urls(
